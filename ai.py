@@ -157,4 +157,81 @@ def get_response_stream(recent_messages):
                     contents=gemini_contents,
                     config=types.GenerateContentConfig(
                         system_instruction=sistem_komutu,
-                        temperature=0.
+                        temperature=0.7,
+                        max_output_tokens=750,
+                    ),
+                )
+                st.session_state.last_model = f"Gemini ({model_name})"
+                for chunk in stream:
+                    if chunk.text:
+                        basladi = True
+                        yield chunk.text
+                    if getattr(chunk, "usage_metadata", None) and chunk.usage_metadata.prompt_token_count:
+                        in_tok = chunk.usage_metadata.prompt_token_count
+                        out_tok = chunk.usage_metadata.candidates_token_count or 0
+                        st.session_state.last_tokens = f"Girdi: {in_tok} | Çıktı: {out_tok} | Toplam: {in_tok + out_tok}"
+                return
+
+            elif saglayici == "groq" and groq_client:
+                groq_messages = (
+                    [{"role": "system", "content": sistem_komutu}]
+                    + recent_messages
+                    + [{
+                        "role": "system",
+                        "content": "HATIRLATMA: ASLA tam proje kodu (tamamlanmış setup() ve loop() blokları) yazma. Sadece ihtiyaç duyulan tek bir komutun kısa taslağını göster."
+                    }]
+                )
+                stream = groq_client.chat.completions.create(
+                    model=model_name,
+                    messages=groq_messages,
+                    temperature=0.75,
+                    max_tokens=750,
+                    stream=True,
+                    stream_options={"include_usage": True},
+                )
+                st.session_state.last_model = f"Groq ({model_name})"
+                for chunk in stream:
+                    if chunk.choices and chunk.choices[0].delta.content:
+                        basladi = True
+                        yield chunk.choices[0].delta.content
+                    x_groq = getattr(chunk, "x_groq", None)
+                    usage = getattr(x_groq, "usage", None) if x_groq else getattr(chunk, "usage", None)
+                    if usage:
+                        st.session_state.last_tokens = (
+                            f"Girdi: {usage.prompt_tokens} | Çıktı: {usage.completion_tokens} | Toplam: {usage.total_tokens}"
+                        )
+                return
+
+        except Exception:
+            st.session_state.cooldowns[model_name] = time.time() + 90
+            if basladi:
+                yield "\n\n⚠️ *(Bağlantı anlık kesildi, sorunu tekrar gönderir misin?)*"
+                return
+            continue
+
+    st.session_state.last_model = "Tüm modeller dolu"
+    yield "⚠️ Havyalar biraz fazla ısındı! Devrelerin soğuması için 30 saniye bekleyip sorunu tekrar sorar mısın?"
+
+# Kullanıcıdan yeni mesaj alma çubuğu
+if prompt := st.chat_input("ÇILGIN ARDUİNO MÜHENDİSİ'ne bir görev ver veya soru sor..."):
+    st.chat_message("user").markdown(prompt)
+    st.session_state.messages.append({"role": "user", "content": prompt})
+
+    # Sadece son 6 mesajı (3 soru + 3 yanıt) modele gönder
+    son_mesajlar = [
+        {"role": m["role"], "content": m["content"]}
+        for m in st.session_state.messages[-6:]
+    ]
+
+    with st.chat_message("assistant"):
+        full_response = st.write_stream(get_response_stream(son_mesajlar))
+        model_info = st.session_state.get("last_model", "")
+        token_info = st.session_state.get("last_tokens", "")
+        meta_bilgi = f"⚡ Yanıtlayan: {model_info}" + (f"  •  📊 {token_info}" if token_info else "")
+        st.caption(meta_bilgi)
+
+    st.session_state.messages.append({
+        "role": "assistant",
+        "content": full_response,
+        "meta": meta_bilgi,
+    })
