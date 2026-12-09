@@ -109,4 +109,4 @@ def stream_gemini(model_name: str, history: list, placeholder):
     contents = []
     for msg in history:
         role = "user" if msg["role"] == "user" else "model"
-   contents.append(types.Content(role=role, parts=[types.Part.from_text(text=msg["content"])]))
+       contents.append(types.Content(role=role, parts=[types.Part.from_text(text=msg["content"])]))
