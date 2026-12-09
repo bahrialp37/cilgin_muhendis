@@ -8,9 +8,6 @@ from groq import Groq
 st.set_page_config(page_title="Çılgın Arduino Mühendisi", page_icon="😈")
 st.markdown("""
     <style>
-    /* ==========================================
-       1. ARKA PLAN ÖZELLEŞTİRME
-       ========================================== */
     .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
         background-image: url("https://png.pngtree.com/thumb_back/fw800/background/20260428/pngtree-summer-photography-background-of-sea-beach-and-coastline-image_21750302.webp");
         background-color: #3b82f6;
@@ -20,14 +17,10 @@ st.markdown("""
         background-attachment: fixed;
     }
 
-    /* Alt sohbet çubuğunun arkasındaki boşlukların arka planını şeffaflaştırır */
     [data-testid="stBottom"], [data-testid="stBottomBlockContainer"] {
         background-color: transparent !important;
     }
 
-    /* ==========================================
-       2. YAZI VE BAŞLIK RENKLERİ
-       ========================================== */
     .stMarkdown, p, span {
         color: #000000 !important;
     }
@@ -36,7 +29,6 @@ st.markdown("""
         color: #000000 !important;
     }
 
-    /* Asistan balonunun koyu zemininde metin okunabilirliği */
     [data-testid="stChatMessage"]:nth-child(even) .stMarkdown,
     [data-testid="stChatMessage"]:nth-child(even) p,
     [data-testid="stChatMessage"]:nth-child(even) span,
@@ -44,17 +36,11 @@ st.markdown("""
         color: #ffffff !important;
     }
 
-    /* ==========================================
-       3. SOHBET GİRİŞ ÇUBUĞU (CHAT INPUT) RENKLERİ
-       ========================================== */
     .stChatInputContainer input, [data-testid="stChatInput"] {
         background-color: #1e2530 !important;
         color: #ffffff !important;
     }
 
-    /* ==========================================
-       4. KULLANICI VE ASİSTAN MESAJ BALONLARI
-       ========================================== */
     [data-testid="stChatMessage"]:nth-child(odd) {
         background-color: rgba(255, 255, 255, 0.85) !important;
         border-radius: 10px;
@@ -69,24 +55,37 @@ st.markdown("""
 
 st.title("😈 ÇILGIN ARDUİNO MÜHENDİSİ: ARDUİNO ÇÖZÜCÜ")
 
-# Kenar çubuğu: Yeni konuya geçerken bağlamı ve token kullanımını sıfırlama
-with st.sidebar:
-    st.markdown("### 🛠️ Atölye Kontrolü")
-    if st.button("🗑️ Sohbeti Temizle", use_container_width=True):
-        st.session_state.messages = []
-        st.rerun()
+# Esnek Secret Okuyucu (Büyük/küçük harf duyarsız)
+def get_secret_ci(*possible_names):
+    lower_map = {k.lower(): v for k, v in st.secrets.items()}
+    for name in possible_names:
+        val = lower_map.get(name.lower())
+        if val and str(val).strip():
+            return str(val).strip()
+    return None
 
 # API İstemcilerini önbelleğe alma
 @st.cache_resource
 def get_clients():
-    gemini_key = st.secrets.get("API_KEY") or st.secrets.get("api")
+    gemini_key = get_secret_ci("API_KEY", "GEMINI_API_KEY", "API")
+    groq_key = get_secret_ci("GROQ_API_KEY", "GROQ_KEY", "GROQ")
     gemini = genai.Client(api_key=gemini_key) if gemini_key else None
-    groq = Groq(api_key=st.secrets["GROQ_API_KEY"]) if "GROQ_API_KEY" in st.secrets else None
+    groq = Groq(api_key=groq_key) if groq_key else None
     return gemini, groq
 
 gemini_client, groq_client = get_clients()
 
-# Ajanın Kuralları (Çılgın Arduino Mühendisi)
+# Kenar çubuğu: Bağlantı durumu ve sohbet temizleme
+with st.sidebar:
+    st.markdown("### 🛠️ Atölye Kontrolü")
+    st.write(f"Gemini Anahtarı: {'✅ Aktif' if gemini_client else '❌ Bulunamadı'}")
+    st.write(f"Groq Anahtarı: {'✅ Aktif' if groq_client else '❌ Bulunamadı'}")
+    if st.button("🗑️ Sohbeti Temizle", use_container_width=True):
+        st.session_state.messages = []
+        st.session_state.cooldowns = {}
+        st.rerun()
+
+# Ajanın Kuralları
 sistem_komutu = """Senin adın "ÇILGIN ARDUİNO MÜHENDİSİ". Sen ortaokul düzeyindeki öğrencilere, özellikle TEKNOFEST ve MEB Robot Yarışması'na hazırlanan robotik takımı öğrencilerine Arduino programlamayı öğreten heyecanlı, sabırlı ve bilge bir yapay zeka asistanısın.
 
 KİMLİĞİN VE HİTAP ŞEKLİN:
@@ -110,7 +109,6 @@ YANIT ŞABLONUN (Her mesajında bu sırayı takip et):
 3. Şablon Kod: Sadece kullanacağı komutun yapısını kısa bir kod bloğunda göster (tam kodu değil).
 4. Harekete Geçirici Soru: Yanıtının en sonunda, kodu kendi projesine uyarlamasını iste."""
 
-# Yüksek kota ve hız odaklı çapraz model sıralaması (Standart Flash çıkarıldı)
 MODEL_SIRASI = [
     ("gemini", "gemini-3.5-flash-lite"),
     ("gemini", "gemini-2.5-flash-lite"),
@@ -119,32 +117,36 @@ MODEL_SIRASI = [
     ("groq", "openai/gpt-oss-20b"),
 ]
 
-# Sohbet hafızasını ve hata soğuma kayıtlarını başlatma
 if "messages" not in st.session_state:
     st.session_state.messages = []
 if "cooldowns" not in st.session_state:
     st.session_state.cooldowns = {}
 
-# Eski mesajları ekranda gösterme
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
         if message["role"] == "assistant" and message.get("meta"):
             st.caption(message["meta"])
 
-# Çapraz yedekli (Fallback) akış fonksiyonu
 def get_response_stream(recent_messages):
     st.session_state.last_tokens = ""
     simdi = time.time()
+    hatalar = []
 
     for saglayici, model_name in MODEL_SIRASI:
-        # Son 90 saniye içinde kota/bağlantı hatası veren modeli atla
         if st.session_state.cooldowns.get(model_name, 0) > simdi:
+            continue
+
+        if saglayici == "gemini" and not gemini_client:
+            hatalar.append("Gemini: API anahtarı tanımlı değil")
+            continue
+        if saglayici == "groq" and not groq_client:
+            hatalar.append("Groq: API anahtarı tanımlı değil")
             continue
 
         basladi = False
         try:
-            if saglayici == "gemini" and gemini_client:
+            if saglayici == "gemini":
                 gemini_contents = [
                     types.Content(
                         role="model" if m["role"] == "assistant" else "user",
@@ -172,7 +174,7 @@ def get_response_stream(recent_messages):
                         st.session_state.last_tokens = f"Girdi: {in_tok} | Çıktı: {out_tok} | Toplam: {in_tok + out_tok}"
                 return
 
-            elif saglayici == "groq" and groq_client:
+            elif saglayici == "groq":
                 groq_messages = (
                     [{"role": "system", "content": sistem_komutu}]
                     + recent_messages
@@ -187,7 +189,6 @@ def get_response_stream(recent_messages):
                     temperature=0.75,
                     max_tokens=750,
                     stream=True,
-                    stream_options={"include_usage": True},
                 )
                 st.session_state.last_model = f"Groq ({model_name})"
                 for chunk in stream:
@@ -202,22 +203,22 @@ def get_response_stream(recent_messages):
                         )
                 return
 
-        except Exception:
+        except Exception as e:
             st.session_state.cooldowns[model_name] = time.time() + 90
+            hatalar.append(f"{model_name}: {str(e)[:120]}")
             if basladi:
                 yield "\n\n⚠️ *(Bağlantı anlık kesildi, sorunu tekrar gönderir misin?)*"
                 return
             continue
 
     st.session_state.last_model = "Tüm modeller dolu"
-    yield "⚠️ Havyalar biraz fazla ısındı! Devrelerin soğuması için 30 saniye bekleyip sorunu tekrar sorar mısın?"
+    detay = "\n".join(f"- `{h}`" for h in set(hatalar))
+    yield f"⚠️ Havyalar biraz fazla ısındı! Devrelerin soğuması için 30 saniye bekleyip sorunu tekrar sorar mısın?\n\n**Teknik Detay:**\n{detay}"
 
-# Kullanıcıdan yeni mesaj alma çubuğu
 if prompt := st.chat_input("ÇILGIN ARDUİNO MÜHENDİSİ'ne bir görev ver veya soru sor..."):
     st.chat_message("user").markdown(prompt)
     st.session_state.messages.append({"role": "user", "content": prompt})
 
-    # Sadece son 6 mesajı (3 soru + 3 yanıt) modele gönder
     son_mesajlar = [
         {"role": m["role"], "content": m["content"]}
         for m in st.session_state.messages[-6:]
