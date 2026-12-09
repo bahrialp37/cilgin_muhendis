@@ -8,47 +8,109 @@ from groq import Groq
 st.set_page_config(page_title="Çılgın Arduino Mühendisi", page_icon="😈")
 st.markdown("""
     <style>
+    /* ==========================================
+       1. DERİN SİYAH & DEVRE IZGARASI ARKA PLAN
+       ========================================== */
     .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
-        background-image: url("https://png.pngtree.com/thumb_back/fw800/background/20260428/pngtree-summer-photography-background-of-sea-beach-and-coastline-image_21750302.webp");
-        background-color: #3b82f6;
-        background-size: cover;
-        background-position: center;
-        background-repeat: no-repeat;
-        background-attachment: fixed;
+        background-color: #0b0f19 !important;
+        background-image: 
+            radial-gradient(circle at 15% 15%, rgba(56, 189, 248, 0.08) 0%, transparent 40%),
+            radial-gradient(circle at 85% 85%, rgba(249, 115, 22, 0.08) 0%, transparent 40%),
+            linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px) !important;
+        background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px !important;
+        background-attachment: fixed !important;
     }
 
+    /* Üst bar ve alt sohbet çubuğu çerçevesini şeffaf/koyu yapma */
+    header[data-testid="stHeader"] {
+        background-color: rgba(11, 15, 25, 0.85) !important;
+        backdrop-filter: blur(8px);
+    }
     [data-testid="stBottom"], [data-testid="stBottomBlockContainer"] {
-        background-color: transparent !important;
+        background-color: #0b0f19 !important;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
     }
 
-    .stMarkdown, p, span {
-        color: #000000 !important;
+    /* ==========================================
+       2. YAZI, BAŞLIK VE ALT BİLGİ RENKLERİ
+       ========================================== */
+    .stMarkdown, p, span, li {
+        color: #f1f5f9 !important;
     }
 
-    h1, h2, h3 {
-        color: #000000 !important;
+    h1 {
+        background: linear-gradient(90deg, #38bdf8, #fb923c);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        font-weight: 800 !important;
+        letter-spacing: 0.5px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
     }
 
-    [data-testid="stChatMessage"]:nth-child(even) .stMarkdown,
-    [data-testid="stChatMessage"]:nth-child(even) p,
-    [data-testid="stChatMessage"]:nth-child(even) span,
-    [data-testid="stChatMessage"]:nth-child(even) code {
-        color: #ffffff !important;
+    h2, h3 {
+        color: #38bdf8 !important;
     }
 
-    .stChatInputContainer input, [data-testid="stChatInput"] {
-        background-color: #1e2530 !important;
-        color: #ffffff !important;
+    /* Yanıtlayan model & token bilgisi (Caption) */
+    [data-testid="stCaptionContainer"], small {
+        color: #94a3b8 !important;
+        font-size: 0.8rem !important;
     }
 
+    /* ==========================================
+       3. KULLANICI VE ASİSTAN MESAJ BALONLARI
+       ========================================== */
+    /* Öğrenci (Kullanıcı) Balonu */
     [data-testid="stChatMessage"]:nth-child(odd) {
-        background-color: rgba(255, 255, 255, 0.85) !important;
-        border-radius: 10px;
+        background-color: #162032 !important;
+        border: 1px solid rgba(56, 189, 248, 0.35) !important;
+        border-left: 4px solid #38bdf8 !important;
+        border-radius: 12px !important;
+        padding: 12px 16px !important;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.35);
     }
 
+    /* Çılgın Arduino Mühendisi (Asistan) Balonu */
     [data-testid="stChatMessage"]:nth-child(even) {
-        background-color: rgba(30, 37, 48, 0.85) !important;
-        border-radius: 10px;
+        background-color: #131722 !important;
+        border: 1px solid rgba(251, 146, 60, 0.35) !important;
+        border-left: 4px solid #fb923c !important;
+        border-radius: 12px !important;
+        padding: 12px 16px !important;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.45);
+    }
+
+    /* ==========================================
+       4. ARDUINO KOD BLOKLARI VE SATIR İÇİ KODLAR
+       ========================================== */
+    pre {
+        background-color: #070a10 !important;
+        border: 1px solid #334155 !important;
+        border-radius: 8px !important;
+        padding: 12px !important;
+    }
+    code {
+        color: #38bdf8 !important;
+        font-family: 'Fira Code', 'Consolas', monospace !important;
+    }
+
+    /* ==========================================
+       5. SOHBET GİRİŞ ÇUBUĞU VE YAN MENÜ (SIDEBAR)
+       ========================================== */
+    [data-testid="stChatInput"] {
+        background-color: #161d2b !important;
+        border: 1px solid rgba(56, 189, 248, 0.4) !important;
+        border-radius: 12px !important;
+    }
+    [data-testid="stChatInput"] textarea {
+        color: #ffffff !important;
+    }
+
+    section[data-testid="stSidebar"] {
+        background-color: #0f1420 !important;
+        border-right: 1px solid rgba(255, 255, 255, 0.08);
     }
     </style>
 """, unsafe_allow_html=True)
