@@ -57,6 +57,7 @@ Kurallar:
 MODELS = [
     {"provider": "gemini", "name": "gemini-3.5-flash-lite"},
     {"provider": "gemini", "name": "gemini-2.5-flash-lite"},
+    {"provider": "gemini", "name": "gemini-3.5-flash"},
     {"provider": "groq", "name": "llama-3.1-8b-instant"},
     {"provider": "groq", "name": "llama-3.3-70b-versatile"},
 ]
@@ -109,4 +110,116 @@ def stream_gemini(model_name: str, history: list, placeholder):
     contents = []
     for msg in history:
         role = "user" if msg["role"] == "user" else "model"
-       contents.append(types.Content(role=role, parts=[types.Part.from_text(text=msg["content"])]))
+        contents.append(types.Content(role=role, parts=[types.Part.from_text(text=msg["content"])]))
+
+    response_stream = client.models.generate_content_stream(
+        model=model_name,
+        contents=contents,
+        config=types.GenerateContentConfig(
+            system_instruction=SYSTEM_PROMPT,
+            max_output_tokens=MAX_OUTPUT_TOKENS,
+            temperature=0.6,
+        ),
+    )
+
+    full_text = ""
+    in_tokens, out_tokens, total_tokens = 0, 0, 0
+
+    for chunk in response_stream:
+        if chunk.text:
+            full_text += chunk.text
+            placeholder.markdown(full_text + "▌")
+        usage = getattr(chunk, "usage_metadata", None)
+        if usage:
+            in_tokens = getattr(usage, "prompt_token_count", 0) or 0
+            out_tokens = getattr(usage, "candidates_token_count", 0) or 0
+            total_tokens = getattr(usage, "total_token_count", in_tokens + out_tokens) or 0
+
+    placeholder.markdown(full_text)
+    meta = f"⚡ Yanıtlayan: Gemini ({model_name}) • 📊 Girdi: {in_tokens} | Çıktı: {out_tokens} | Toplam: {total_tokens}"
+    return full_text, meta
+
+
+def stream_groq(model_name: str, history: list, placeholder):
+    client = get_groq_client()
+    if client is None:
+        raise RuntimeError("GROQ_API_KEY tanımlı değil veya groq paketi yüklü değil.")
+
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    for msg in history:
+        messages.append({"role": msg["role"], "content": msg["content"]})
+
+    stream = client.chat.completions.create(
+        model=model_name,
+        messages=messages,
+        max_tokens=MAX_OUTPUT_TOKENS,
+        temperature=0.6,
+        stream=True,
+    )
+
+    full_text = ""
+    in_tokens, out_tokens, total_tokens = 0, 0, 0
+
+    for chunk in stream:
+        delta = chunk.choices[0].delta.content if chunk.choices else None
+        if delta:
+            full_text += delta
+            placeholder.markdown(full_text + "▌")
+        x_groq = getattr(chunk, "x_groq", None)
+        if x_groq and getattr(x_groq, "usage", None):
+            u = x_groq.usage
+            in_tokens = getattr(u, "prompt_tokens", 0) or 0
+            out_tokens = getattr(u, "completion_tokens", 0) or 0
+            total_tokens = getattr(u, "total_tokens", in_tokens + out_tokens) or 0
+
+    placeholder.markdown(full_text)
+    meta = f"⚡ Yanıtlayan: Groq ({model_name}) • 📊 Girdi: {in_tokens} | Çıktı: {out_tokens} | Toplam: {total_tokens}"
+    return full_text, meta
+
+
+def generate_reply(history: list, placeholder):
+    last_error = None
+    for m in MODELS:
+        provider, name = m["provider"], m["name"]
+        if is_in_cooldown(name):
+            continue
+        try:
+            if provider == "gemini":
+                return stream_gemini(name, history, placeholder)
+            else:
+                return stream_groq(name, history, placeholder)
+        except Exception as e:
+            last_error = e
+            set_cooldown(name)
+            continue
+
+    raise RuntimeError(f"Tüm modeller şu an meşgul veya erişilemiyor. Son hata: {last_error}")
+
+
+# --- GEÇMİŞ MESAJLARI GÖSTER ---
+for msg in st.session_state.messages:
+    avatar = "🧑‍💻" if msg["role"] == "user" else "🤖"
+    with st.chat_message(msg["role"], avatar=avatar):
+        st.markdown(msg["content"])
+        if msg.get("meta"):
+            st.markdown(f'<div class="model-meta">{msg["meta"]}</div>', unsafe_allow_html=True)
+
+# --- YENİ MESAJ GİRİŞİ ---
+if prompt := st.chat_input("ÇILGIN ARDUINO MÜHENDİSİ'ne bir görev ver veya soru sor..."):
+    st.session_state.messages.append({"role": "user", "content": prompt})
+    with st.chat_message("user", avatar="🧑‍💻"):
+        st.markdown(prompt)
+
+    with st.chat_message("assistant", avatar="🤖"):
+        placeholder = st.empty()
+        with st.spinner("⚙️ Çılgın Arduino Mühendisi atölyede düşünüyor..."):
+            try:
+                history = build_recent_history()
+                reply_text, meta_text = generate_reply(history, placeholder)
+                st.markdown(f'<div class="model-meta">{meta_text}</div>', unsafe_allow_html=True)
+                st.session_state.messages.append(
+                    {"role": "assistant", "content": reply_text, "meta": meta_text}
+                )
+            except Exception as err:
+                err_msg = f"⚠️ Atölyede kısa bir aksaklık oldu: {err}"
+                placeholder.error(err_msg)
